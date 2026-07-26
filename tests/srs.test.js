@@ -161,3 +161,51 @@ test('a requeued card is marked as a repeat, not as new', () => {
   assert.ok(added);
   assert.equal(added.isNew, false);
 });
+
+test('REGRESSION: production is introduced once recognition is under way', () => {
+  // A word known in one direction must eventually be tested in the other, or
+  // isMastered can never become true, the collection never lights a single
+  // tile, and the "master 5 words" quest can never be completed.
+  const progress = { w0: newWordState() };
+  progress.w0.en = { ...newCard(), box: 3, due: NOW - DAY };
+
+  const q = buildQueue(words, progress, { size: 10, newLimit: 4, now: NOW });
+  assert.ok(q.some((c) => c.word.id === 'w0' && c.dir === 'la'),
+    'a word known in recognition must eventually be tested in production');
+});
+
+test('production does NOT appear before recognition is established', () => {
+  // Asking someone to produce a word they met once is a guess, not a question.
+  const progress = { w0: newWordState() };
+  progress.w0.en = { ...newCard(), box: 1, due: NOW - DAY };
+  const q = buildQueue(words, progress, { size: 10, newLimit: 4, now: NOW });
+  assert.ok(!q.some((c) => c.word.id === 'w0' && c.dir === 'la'));
+});
+
+test('a word can reach full mastery through the queue', () => {
+  // The end to end property: keep answering correctly and both ladders fill.
+  // A player answers every card in a run, not just the first, so the test does
+  // the same. Answering only the first card would always pick the due
+  // recognition card and never touch production.
+  const progress = { w0: newWordState() };
+  let now = NOW;
+  for (let i = 0; i < 20; i++) {
+    const q = buildQueue(words, progress, { size: 20, newLimit: 2, now });
+    for (const card of q.filter((c) => c.word.id === 'w0')) {
+      schedule(progress.w0[card.dir], true, now);
+    }
+    now += 30 * DAY;
+  }
+  assert.equal(isMastered(progress.w0), true,
+    'answering correctly for long enough must eventually master a word');
+});
+
+test('both directions of a word actually reach the queue', () => {
+  // The specific failure this guards: production cards were built but silently
+  // dropped, so every mastery-driven feature was dead while looking healthy.
+  const progress = { w0: newWordState() };
+  progress.w0.en = { ...newCard(), box: 3, due: NOW - DAY };
+  const q = buildQueue(words, progress, { size: 20, newLimit: 2, now: NOW });
+  const dirs = new Set(q.filter((c) => c.word.id === 'w0').map((c) => c.dir));
+  assert.deepEqual([...dirs].sort(), ['en', 'la']);
+});

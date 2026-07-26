@@ -7,7 +7,7 @@
  * devices forever, with no way for a player to get the correction.
  */
 
-const BUILD = '5b9cc7ae8a42';
+const BUILD = '0584c5d9a85b';
 const CACHE = `carpe-verbum-${BUILD}`;
 
 const ASSETS = [

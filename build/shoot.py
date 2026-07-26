@@ -299,6 +299,35 @@ def main() -> None:
         shot("23-typing")
 
 
+        # Mastery must actually reach the collection. This wiring was dead once:
+        # production cards never entered the queue, so isMastered could never be
+        # true and every panel sat at zero while the app looked healthy.
+        war = [w["id"] for w in data["words"] if w["sem"] == "War and Peace"][:9]
+        page.evaluate("""(ids) => {
+            const card = (box) => ({box, due: 0, last: 0, right: 9, wrong: 0, streak: 9});
+            const state = { onboarded: true, progress: {} };
+            ids.forEach((id, i) => {
+                state.progress[id] = i < 5
+                    ? { en: card(5), la: card(5), seen: 9 }
+                    : { en: card(5), la: card(3), seen: 9 };
+            });
+            localStorage.setItem('carpe-verbum:mirror', JSON.stringify(state));
+        }""", war)
+        page.evaluate("""async () => { await new Promise(r => {
+            const q = indexedDB.deleteDatabase('carpe-verbum');
+            q.onsuccess = q.onerror = q.onblocked = () => r(); }); }""")
+        page.reload(wait_until="networkidle")
+        page.wait_for_timeout(900)
+        chip = page.locator(".chip").nth(2).inner_text()
+        if not chip.startswith("5 "):
+            problems.append(f"mastery: home chip reads {chip!r}, expected 5 mastered")
+        page.get_by_role("button", name="Collection").click()
+        page.wait_for_timeout(500)
+        lit = page.locator(".tiles i.on").count()
+        if lit != 5:
+            problems.append(f"mastery: {lit} collection tiles lit, expected 5")
+        shot("24-collection-filled")
+
         context.close()
         browser.close()
 

@@ -50,6 +50,7 @@ CC BY-SA 3.0 licence. The application code is MIT.
 ## Building
 
 ```
+python3 build/fetch_sources.py   # download DCC and Collatinus into build/sources
 python3 build/parse_words.py     # DCC CSV  -> src/data/words.json, with reports
 python3 build/gen_sentences.py   # verified paradigms -> src/data/sentences.json
 python3 build/make_icons.py      # SVG -> the PNG icon set

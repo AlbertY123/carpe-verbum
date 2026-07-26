@@ -27,6 +27,14 @@ const DAY = 86_400_000;
  */
 const DEMOTE_BY = 2;
 
+/**
+ * The recognition box at which production unlocks for the same word.
+ *
+ * Being shown a word once is not enough to be asked to produce it from English,
+ * which would be a guess rather than a question. Two correct recognitions is.
+ */
+const PRODUCE_AT = 2;
+
 export const DIRECTIONS = ['en', 'la'];
 
 export function newCard() {
@@ -91,16 +99,28 @@ export function buildQueue(words, progress, opts = {}) {
   const pool = filter ? words.filter(filter) : words;
   const due = [];
   const soon = [];
-  const fresh = [];
+  const fresh = [];      // words never met at all
+  const unlocked = [];   // words known well enough to start producing
 
   for (const word of pool) {
     const state = progress[word.id];
+    if (!state) {
+      fresh.push({ word, dir: 'en', isNew: true });
+      continue;
+    }
     for (const dir of directions) {
-      if (!state || state[dir].box === 0) {
-        if (!state || state.en.box === 0) fresh.push({ word, dir, isNew: true });
+      const card = state[dir];
+      if (card.box === 0) {
+        if (dir === 'en') {
+          fresh.push({ word, dir: 'en', isNew: true });
+        } else if (state.en.box >= PRODUCE_AT) {
+          // Production opens once recognition is established. Without this the
+          // 'la' ladder never starts, so isMastered can never become true, no
+          // collection tile ever lights, and the mastery quest is unwinnable.
+          unlocked.push({ word, dir: 'la', isNew: true });
+        }
         continue;
       }
-      const card = state[dir];
       if (isDue(card, now)) {
         due.push({ word, dir, box: card.box, over: now - card.due });
       } else {
@@ -117,9 +137,17 @@ export function buildQueue(words, progress, opts = {}) {
 
   const queue = due.slice(0, size);
 
-  // New words are introduced in the recognition direction first. Asking a
-  // player to produce a word they have never seen is not a question, it is a
-  // guess, so production is unlocked once recognition is under way.
+  // Production cards for words already known count as review rather than as
+  // new material, so they are not charged against the new-word budget: they
+  // are the same vocabulary being asked a second way.
+  unlocked.sort((a, b) => (a.word.order ?? 0) - (b.word.order ?? 0));
+  for (const item of unlocked) {
+    if (queue.length >= size) break;
+    queue.push(item);
+  }
+
+  // Genuinely new words are introduced in the recognition direction only, and
+  // capped, so a run never turns into a wall of unfamiliar material.
   const newcomers = [];
   const seenNew = new Set();
   for (const item of fresh) {
