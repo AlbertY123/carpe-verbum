@@ -21,6 +21,8 @@ import { startMatch } from './modes/match.js';
 import { startLearn } from './modes/learn.js';
 import { startTranslate } from './modes/translate.js';
 import { startBoss, beastsFor } from './modes/boss.js';
+import { watch as watchInstall, onChange as onInstallChange,
+  installState, promptInstall } from './install.js';
 
 const app = document.getElementById('app');
 const store = new Store();
@@ -61,6 +63,10 @@ async function boot() {
   state = await store.load();
   applyTheme();
   refreshQuests(state);
+
+  // Re-render the home screen when the browser decides an install is possible,
+  // which usually happens a moment after load rather than before it.
+  onInstallChange(() => { if (route === 'home') go('home'); });
 
   if (!state.onboarded) return go('welcome');
   return go('home');
@@ -180,9 +186,50 @@ function renderHome() {
       }, icon('play', { fill: true, size: 26 }), 'Play'),
 
       questsCard(),
-      modesCard()),
+      modesCard(),
+      installCard()),
   );
   return screen;
+}
+
+/**
+ * The prompt to install.
+ *
+ * Shown only when it is actually possible and the app is not already
+ * installed, and dismissible, so it never becomes nagging furniture.
+ */
+function installCard() {
+  const how = installState();
+  if (how === 'installed' || how === 'none' || state.settings.hideInstall) return null;
+
+  const dismiss = el('button.install-x', {
+    'aria-label': 'Not now',
+    onclick: () => { state.settings.hideInstall = true; store.save(); go('home'); },
+  }, '\u00d7');
+
+  if (how === 'manual') {
+    return el('div.card.install', {},
+      dismiss,
+      el('h2', {}, 'Add to your home screen'),
+      el('p', {},
+        'Tap the Share button at the bottom of Safari, then ',
+        el('b', {}, 'Add to Home Screen'),
+        '. It gets its own icon and works without a connection.'));
+  }
+
+  return el('div.card.install', {},
+    dismiss,
+    el('h2', {}, 'Install'),
+    el('p', {},
+      'Add Carpe Verbum to your home screen. It gets its own icon, opens ',
+      'full screen, and works with no connection.'),
+    el('button.btn.btn--primary.btn--wide', {
+      onclick: async () => {
+        const outcome = await promptInstall();
+        if (outcome === 'accepted') toast('Installed. Look for it on your home screen.');
+        go('home');
+      },
+    }, 'Install'));
 }
 
 function questsCard() {
@@ -642,6 +689,8 @@ async function importProgress(event) {
 }
 
 // -------------------------------------------------------------------------
+
+watchInstall();
 
 boot().catch((err) => {
   mount(clear(app), el('div.screen.pad', {},

@@ -23,6 +23,7 @@ const ASSETS = [
   './js/distractors.js',
   './js/progression.js',
   './js/audio.js',
+  './js/install.js',
   './js/modes/run.js',
   './js/modes/match.js',
   './js/modes/learn.js',

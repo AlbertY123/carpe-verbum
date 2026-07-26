@@ -47,6 +47,7 @@ export function freshState() {
       haptics: true,
       theme: null,         // null follows the system
       reduceMotion: false,
+      hideInstall: false,
     },
     onboarded: false,
     flags: [],             // sentences the player reported as wrong
